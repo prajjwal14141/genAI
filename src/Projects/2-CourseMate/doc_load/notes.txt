@@ -1,0 +1,102 @@
+TITLE: Comprehensive Guide to Retrieval-Augmented Generation (RAG)
+
+1. WHAT IS RAG?
+Retrieval-Augmented Generation (RAG) is an AI framework that enhances Large Language Models (LLMs) by connecting them to external, authoritative knowledge bases before generating a response. Instead of relying solely on static training data, a RAG system dynamically retrieves relevant documents (such as PDFs, databases, or text notes) and injects them into the LLM's prompt as context.
+
+2. WHY USE RAG?
+- Reduces Hallucinations: Grounds answers in verified source documents rather than guessing.
+- Up-to-Date Information: Allows LLMs to answer questions about recent events or live data without expensive retraining.
+- Domain-Specific Knowledge: Enables models to answer questions on private company policies, personal study notes, or proprietary codebases.
+- Source Attribution: Lets the system cite exact documents or page numbers where an answer came from.
+- Cost-Effective: Much cheaper and faster to update a vector database than to fine-tune a foundation model.
+
+3. CORE ARCHITECTURE & STEP-BY-STEP IMPLEMENTATION
+A standard RAG pipeline consists of two main phases: Indexing (offline data preparation) and Retrieval & Generation (online querying).
+
+Phase 1: Indexing Pipeline
+Step 1 - Document Loading:
+Ingest raw data from sources such as TXT, PDF, CSV, Notion, or web pages into standardized Document objects containing text (page_content) and metadata.
+
+Step 2 - Text Splitting (Chunking):
+LLMs have context window limits, and embedding models perform best on focused passages. Large documents are split into smaller chunks (e.g., 500 to 1,000 characters) with a small overlap (e.g., 100 to 200 characters) so sentences are not cut off mid-thought.
+
+Step 3 - Embedding Generation:
+Each text chunk is passed through an embedding model (such as Google Gemini Embeddings or HuggingFace sentence-transformers) to convert text into dense numerical vectors that capture semantic meaning.
+
+Step 4 - Vector Storage:
+The generated vectors and their original text chunks are stored in a Vector Database (such as Chroma, FAISS, Pinecone, or Qdrant) optimized for fast similarity search.
+
+Phase 2: Retrieval & Generation Pipeline
+Step 5 - Query Embedding & Retrieval:
+When a user asks a question, the query is converted into a vector using the exact same embedding model. The vector database performs a similarity search (e.g., Cosine Similarity) to fetch the top-k most relevant chunks.
+
+Step 6 - Prompt Augmentation:
+The retrieved chunks are combined with the user's original question inside a structured prompt template instructing the LLM to answer using only the provided context.
+
+Step 7 - Response Generation:
+The augmented prompt is sent to an LLM (such as Groq, Gemini, or GPT), which generates an accurate, context-grounded answer.
+
+4. COMPLETE PYTHON IMPLEMENTATION (LANGCHAIN)
+
+# Step 1: Load Document
+from pathlib import Path
+from langchain_core.documents import Document
+
+text = Path("notes.txt").read_text(encoding="utf-8")
+docs = [Document(page_content=text, metadata={"source": "notes.txt"})]
+
+# Step 2: Split Text into Chunks
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+splitter = RecursiveCharacterTextSplitter(
+    chunk_size=500,
+    chunk_overlap=100
+)
+chunks = splitter.split_documents(docs)
+
+# Step 3 & 4: Generate Embeddings & Store in Vector DB (FAISS)
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_community.vectorstores import FAISS
+
+embeddings = GoogleGenerativeAIEmbeddings(model="models/text-embedding-004")
+vectorstore = FAISS.from_documents(chunks, embeddings)
+retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+
+# Step 5, 6 & 7: Retrieve, Augment Prompt, and Generate Answer
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnablePassthrough
+from langchain_core.output_parsers import StrOutputParser
+from langchain_groq import ChatGroq
+
+llm = ChatGroq(model="openai/gpt-oss-120b")
+
+prompt = ChatPromptTemplate.from_messages([
+    ("system", "Answer the question using ONLY the context below:\n\n{context}"),
+    ("human", "{question}")
+])
+
+def format_docs(docs):
+    return "\n\n".join(doc.page_content for doc in docs)
+
+rag_chain = (
+    {"context": retriever | format_docs, "question": RunnablePassthrough()}
+    | prompt
+    | llm
+    | StrOutputParser()
+)
+
+answer = rag_chain.invoke("What are the two main phases of a RAG pipeline?")
+print(answer)
+
+5. REAL-WORLD USE CASES
+- Education & Study Assistants (like CourseMate): Students upload lecture notes, textbooks, and syllabi to ask targeted questions, generate quizzes, and summarize chapters.
+- Enterprise Customer Support: Chatbots answer customer queries using internal product manuals, return policies, and troubleshooting guides.
+- Legal & Compliance Review: Lawyers search across thousands of contracts and regulatory filings to extract clauses and verify compliance.
+- Healthcare & Clinical Reference: Doctors query medical literature and hospital protocols for quick, evidence-backed references.
+- Developer Documentation Assistants: Engineers ask questions over internal API docs, READMEs, and GitHub repositories.
+
+6. ADVANCED RAG TECHNIQUES & BEST PRACTICES
+- Hybrid Search: Combine semantic vector search with keyword search (BM25) to catch exact terms, acronyms, and product codes.
+- Re-ranking: Use a Cross-Encoder re-ranker after initial retrieval to reorder top results by true relevance before sending them to the LLM.
+- Metadata Filtering: Filter documents by date, author, or category before running similarity search.
+- Evaluation: Measure RAG quality using metrics like Context Precision, Context Recall, Faithfulness, and Answer Relevance (e.g., via RAGAS).

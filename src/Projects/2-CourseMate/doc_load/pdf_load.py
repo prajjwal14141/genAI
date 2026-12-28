@@ -19,5 +19,3 @@ docs = [
     )
     for i, page in enumerate(reader.pages)      #enumerate the pages to document
 ]
-
-

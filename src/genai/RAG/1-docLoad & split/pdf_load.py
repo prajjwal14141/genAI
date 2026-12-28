@@ -3,7 +3,7 @@ from langchain_core.documents import Document
 from pypdf import PdfReader
 
 # 1. Point to your PDF file
-file_path = Path("src/Projects/2-CourseMate/doc_load/GRU.pdf")
+file_path = Path("src/Projects/2-CourseMate/doc_load/deep-learning.pdf")
 
 # 2. Read the PDF as it is
 reader = PdfReader(file_path)
